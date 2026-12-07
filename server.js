@@ -8,6 +8,15 @@ app.use(express.json({ limit: '1mb' }));
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const PORT = process.env.PORT || 3000;
+const WHATSAPP_NUMERO = '573158003106';
+
+const METODOS_PAGO = {
+  titular: 'IMPOR REPUESTOS S.C.A.',
+  canalPrincipal: 'QR empresarial Davivienda y llave empresarial Bre-B (pagos desde todos los bancos del país)',
+  condicion: 'Pago previo obligatorio antes del despacho — No manejamos pagos contra entrega',
+  impuestos: 'Exentos del 19% de IVA por importación directa con R.U.T. brasilero',
+  envios: '1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia'
+};
 
 app.get('/', (req, res) => {
   res.status(200).json({
@@ -51,6 +60,22 @@ function normalizarPrecioIntermedio(dato, respaldo) {
   return respaldo;
 }
 
+function construirEnlaceWhatsApp({ cliente, marca, modeloAno, cilindraje, vin, ciudad, repuesto, precioOriginal, precioHomologado }) {
+  const mensaje = [
+    'Hola Hugo Vélez (Impor Repuestos S.C.A.), quiero confirmar el pago y envío de esta cotización:',
+    `Cliente: ${cliente}`,
+    `Vehículo: ${marca} ${modeloAno} (${cilindraje})`,
+    `VIN/Chasis: ${vin}`,
+    `Repuesto: ${repuesto}`,
+    `Ciudad de envío: ${ciudad}`,
+    `Precio estimado Original: ${precioOriginal}`,
+    `Precio estimado Homologado: ${precioHomologado}`,
+    'Pago por QR empresarial Davivienda / llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A.'
+  ].join('\n');
+
+  return `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(mensaje)}`;
+}
+
 app.post('/cotizar', async (req, res) => {
   try {
     if (!GEMINI_API_KEY) {
@@ -85,13 +110,14 @@ app.post('/cotizar', async (req, res) => {
       'Reglas obligatorias del negocio:',
       '- Nunca menciones NIT ni RUT colombiano (exentos de IVA 19% por importación directa con R.U.T. brasilero).',
       '- Repuestos nuevos siempre empacados de fábrica (no se manejan desempacados).',
-      '- Sin pagos contra entrega; despacho previo pago confirmado (QR empresarial Davivienda / llave empresarial Bre-B).',
+      '- Sin pagos contra entrega; despacho previo pago confirmado exclusivamente por QR empresarial Davivienda o llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A. (pagos desde todos los bancos del país).',
+      '- Incluye siempre al final las instrucciones de pago con QR empresarial Davivienda y llave empresarial Bre-B para enviar el comprobante y confirmar el pedido.',
       '- Tiempos de envío: 1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia.',
       'Estructura JSON requerida:',
       '{',
       '  "precioOriginal": "Un único precio intermedio estimado en COP (ej: $3.100.000 COP)",',
       '  "precioHomologado": "Un único precio intermedio estimado en COP (ej: $1.650.000 COP)",',
-      '  "cotizacion": "Texto completo de la cotización con resumen, precios intermedios únicos, condiciones de pago/envío y pregunta de cierre"',
+      '  "cotizacion": "Texto completo con resumen, precios intermedios únicos, pago con QR empresarial Davivienda / llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A., envío y cierre para confirmar pedido"',
       '}'
     ].join('\n');
 
@@ -166,7 +192,19 @@ app.post('/cotizar', async (req, res) => {
 
     const textoCotizacion =
       parsed.cotizacion ||
-      `Cotización para ${repuesto} (${marca} ${modeloAno}): Original ${precioOriginal} / Homologado ${precioHomologado}. Exento de 19% IVA. Pago previo por QR empresarial Davivienda o llave empresarial Bre-B. ¿Desea confirmar su pedido?`;
+      `Cotización para ${repuesto} (${marca} ${modeloAno}): Original ${precioOriginal} / Homologado ${precioHomologado}. Exento de 19% IVA. Pago previo exclusivo por QR empresarial Davivienda o llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A. (sin pagos contra entrega). Envío: 1 día hábil a Bogotá y 3 a 4 días hábiles a otras ciudades. ¿Desea confirmar su pedido y enviar soporte de pago?`;
+
+    const whatsappUrl = construirEnlaceWhatsApp({
+      cliente,
+      marca,
+      modeloAno,
+      cilindraje,
+      vin,
+      ciudad,
+      repuesto,
+      precioOriginal,
+      precioHomologado
+    });
 
     return res.status(200).json({
       ok: true,
@@ -175,6 +213,11 @@ app.post('/cotizar', async (req, res) => {
       precioHomologado,
       precio_homologado: precioHomologado,
       cotizacion: textoCotizacion,
+      metodosPago: METODOS_PAGO,
+      whatsappNumero: WHATSAPP_NUMERO,
+      whatsappUrl,
+      urlWhatsapp: whatsappUrl,
+      enlace_whatsapp: whatsappUrl,
       precios: {
         original: precioOriginal,
         homologado: precioHomologado
