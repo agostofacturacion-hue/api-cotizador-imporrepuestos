@@ -17,6 +17,40 @@ app.get('/', (req, res) => {
   });
 });
 
+function formatearCOP(valor) {
+  const numero = Math.round(Number(valor));
+  if (!Number.isFinite(numero) || numero <= 0) return null;
+  return '$' + numero.toLocaleString('es-CO') + ' COP';
+}
+
+function normalizarPrecioIntermedio(dato, respaldo) {
+  if (typeof dato === 'number') {
+    return formatearCOP(dato) || respaldo;
+  }
+  if (typeof dato === 'string') {
+    const limpio = dato.trim();
+    if (!limpio) return respaldo;
+    const matches = limpio.match(/\d[\d.,]*/g);
+    if (matches && matches.length >= 2) {
+      const nums = matches
+        .map((m) => Number(m.replace(/\./g, '').replace(/,/g, '.')))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      if (nums.length >= 2) {
+        const promedio = (nums[0] + nums[1]) / 2;
+        return formatearCOP(promedio) || respaldo;
+      }
+    }
+    if (matches && matches.length === 1) {
+      const unico = Number(matches[0].replace(/\./g, '').replace(/,/g, '.'));
+      if (Number.isFinite(unico) && unico > 0) {
+        return formatearCOP(unico) || respaldo;
+      }
+    }
+    return limpio;
+  }
+  return respaldo;
+}
+
 app.post('/cotizar', async (req, res) => {
   try {
     if (!GEMINI_API_KEY) {
@@ -46,8 +80,8 @@ app.post('/cotizar', async (req, res) => {
     const promptSystem = [
       'Eres un asesor comercial experto de Impor Repuestos S.C.A.',
       'Responde ÚNICAMENTE con un objeto JSON válido.',
-      'Estima precios realistas del mercado automotriz en Colombia en pesos colombianos (COP) para TODOS los repuestos solicitados.',
-      'PROHIBIDO responder con "Consultar disponibilidad", "Precio a convenir" o evadir dar cifras. SIEMPRE entrega rangos numéricos en COP (ejemplo: "$450.000 - $580.000 COP").',
+      'Calcula mentalmente el rango de precios del mercado en Colombia en pesos colombianos (COP) y entrega ÚNICAMENTE el precio intermedio (el punto medio estimado, nunca un rango de dos precios ni el precio más alto).',
+      'PROHIBIDO dar dos precios, rangos con guion, "Consultar disponibilidad" o "Precio a convenir". SIEMPRE entrega un solo valor numérico estimado en COP (ejemplo: "$3.100.000 COP").',
       'Reglas obligatorias del negocio:',
       '- Nunca menciones NIT ni RUT colombiano (exentos de IVA 19% por importación directa con R.U.T. brasilero).',
       '- Repuestos nuevos siempre empacados de fábrica (no se manejan desempacados).',
@@ -55,9 +89,9 @@ app.post('/cotizar', async (req, res) => {
       '- Tiempos de envío: 1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia.',
       'Estructura JSON requerida:',
       '{',
-      '  "precioOriginal": "Rango numérico estimado en COP para repuesto original",',
-      '  "precioHomologado": "Rango numérico estimado en COP para repuesto homologado",',
-      '  "cotizacion": "Texto completo de la cotización con resumen, precios, condiciones de pago/envío y pregunta de cierre"',
+      '  "precioOriginal": "Un único precio intermedio estimado en COP (ej: $3.100.000 COP)",',
+      '  "precioHomologado": "Un único precio intermedio estimado en COP (ej: $1.650.000 COP)",',
+      '  "cotizacion": "Texto completo de la cotización con resumen, precios intermedios únicos, condiciones de pago/envío y pregunta de cierre"',
       '}'
     ].join('\n');
 
@@ -91,7 +125,7 @@ app.post('/cotizar', async (req, res) => {
           }
         ],
         generationConfig: {
-          temperature: 0.4,
+          temperature: 0.35,
           responseMimeType: 'application/json'
         }
       })
@@ -120,15 +154,15 @@ app.post('/cotizar', async (req, res) => {
       parsed = {};
     }
 
-    const precioOriginal =
-      parsed.precioOriginal ||
-      parsed.precio_original ||
-      '$380.000 - $520.000 COP';
+    const precioOriginal = normalizarPrecioIntermedio(
+      parsed.precioOriginal || parsed.precio_original,
+      '$3.100.000 COP'
+    );
 
-    const precioHomologado =
-      parsed.precioHomologado ||
-      parsed.precio_homologado ||
-      '$220.000 - $340.000 COP';
+    const precioHomologado = normalizarPrecioIntermedio(
+      parsed.precioHomologado || parsed.precio_homologado,
+      '$1.650.000 COP'
+    );
 
     const textoCotizacion =
       parsed.cotizacion ||
