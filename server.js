@@ -15,7 +15,9 @@ const METODOS_PAGO = {
   canalPrincipal: 'QR empresarial Davivienda y llave empresarial Bre-B (pagos desde todos los bancos del país)',
   condicion: 'Pago previo obligatorio antes del despacho — No manejamos pagos contra entrega',
   impuestos: 'Exentos del 19% de IVA por importación directa con R.U.T. brasilero',
-  envios: '1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia'
+  empaque: 'Repuestos nuevos siempre empacados de fábrica (no se manejan desempacados)',
+  envios: '1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia',
+  sede: 'Zona Franca Aeropuerto Internacional de Tabatinga, Hangar 1'
 };
 
 app.get('/', (req, res) => {
@@ -32,6 +34,15 @@ function formatearCOP(valor) {
   return '$' + numero.toLocaleString('es-CO') + ' COP';
 }
 
+function parsearNumeroCOP(texto) {
+  const limpio = String(texto || '').trim().replace(/cop/gi, '').replace(/\$/g, '').trim();
+  if (!limpio) return NaN;
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) {
+    return Number(limpio.replace(/\./g, ''));
+  }
+  return Number(limpio.replace(/\./g, '').replace(/,/g, '.'));
+}
+
 function normalizarPrecioIntermedio(dato, respaldo) {
   if (typeof dato === 'number') {
     return formatearCOP(dato) || respaldo;
@@ -42,7 +53,7 @@ function normalizarPrecioIntermedio(dato, respaldo) {
     const matches = limpio.match(/\d[\d.,]*/g);
     if (matches && matches.length >= 2) {
       const nums = matches
-        .map((m) => Number(m.replace(/\./g, '').replace(/,/g, '.')))
+        .map(parsearNumeroCOP)
         .filter((n) => Number.isFinite(n) && n > 0);
       if (nums.length >= 2) {
         const promedio = (nums[0] + nums[1]) / 2;
@@ -50,7 +61,7 @@ function normalizarPrecioIntermedio(dato, respaldo) {
       }
     }
     if (matches && matches.length === 1) {
-      const unico = Number(matches[0].replace(/\./g, '').replace(/,/g, '.'));
+      const unico = parsearNumeroCOP(matches[0]);
       if (Number.isFinite(unico) && unico > 0) {
         return formatearCOP(unico) || respaldo;
       }
@@ -60,20 +71,30 @@ function normalizarPrecioIntermedio(dato, respaldo) {
   return respaldo;
 }
 
-function construirEnlaceWhatsApp({ cliente, marca, modeloAno, cilindraje, vin, ciudad, repuesto, precioOriginal, precioHomologado }) {
+function construirEnlaceWhatsApp({
+  cliente,
+  marca,
+  modeloAno,
+  cilindraje,
+  vin,
+  ciudad,
+  repuesto,
+  precioOriginal,
+  precioHomologado
+}) {
   const mensaje = [
-    'Hola Hugo Vélez (Impor Repuestos S.C.A.), quiero confirmar el pago y envío de esta cotización:',
+    'Hola Hugo Velez (IMPOR REPUESTOS S.C.A.), quiero confirmar esta cotizacion y enviar soporte de pago:',
     `Cliente: ${cliente}`,
-    `Vehículo: ${marca} ${modeloAno} (${cilindraje})`,
+    `Vehiculo: ${marca} ${modeloAno} (${cilindraje})`,
     `VIN/Chasis: ${vin}`,
     `Repuesto: ${repuesto}`,
-    `Ciudad de envío: ${ciudad}`,
-    `Precio estimado Original: ${precioOriginal}`,
-    `Precio estimado Homologado: ${precioHomologado}`,
-    'Pago por QR empresarial Davivienda / llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A.'
-  ].join('\n');
+    `Ciudad: ${ciudad}`,
+    `Original: ${precioOriginal}`,
+    `Homologado: ${precioHomologado}`,
+    'Pago: QR empresarial Davivienda o llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A.'
+  ].join(' | ');
 
-  return `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(mensaje)}`;
+  return `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMERO}&text=${encodeURIComponent(mensaje)}`;
 }
 
 app.post('/cotizar', async (req, res) => {
@@ -103,12 +124,12 @@ app.post('/cotizar', async (req, res) => {
     }
 
     const promptSystem = [
-      'Eres un asesor comercial experto de Impor Repuestos S.C.A.',
+      'Eres un asesor comercial experto de IMPOR REPUESTOS S.C.A.',
       'Responde ÚNICAMENTE con un objeto JSON válido.',
       'Calcula mentalmente el rango de precios del mercado en Colombia en pesos colombianos (COP) y entrega ÚNICAMENTE el precio intermedio (el punto medio estimado, nunca un rango de dos precios ni el precio más alto).',
       'PROHIBIDO dar dos precios, rangos con guion, "Consultar disponibilidad" o "Precio a convenir". SIEMPRE entrega un solo valor numérico estimado en COP (ejemplo: "$3.100.000 COP").',
       'Reglas obligatorias del negocio:',
-      '- Nunca menciones NIT ni RUT colombiano (exentos de IVA 19% por importación directa con R.U.T. brasilero).',
+      '- Nunca menciones NIT ni RUT colombiano (exentos del 19% de IVA por importación directa con R.U.T. brasilero).',
       '- Repuestos nuevos siempre empacados de fábrica (no se manejan desempacados).',
       '- Sin pagos contra entrega; despacho previo pago confirmado exclusivamente por QR empresarial Davivienda o llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A. (pagos desde todos los bancos del país).',
       '- Incluye siempre al final las instrucciones de pago con QR empresarial Davivienda y llave empresarial Bre-B para enviar el comprobante y confirmar el pedido.',
@@ -192,7 +213,7 @@ app.post('/cotizar', async (req, res) => {
 
     const textoCotizacion =
       parsed.cotizacion ||
-      `Cotización para ${repuesto} (${marca} ${modeloAno}): Original ${precioOriginal} / Homologado ${precioHomologado}. Exento de 19% IVA. Pago previo exclusivo por QR empresarial Davivienda o llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A. (sin pagos contra entrega). Envío: 1 día hábil a Bogotá y 3 a 4 días hábiles a otras ciudades. ¿Desea confirmar su pedido y enviar soporte de pago?`;
+      `Cotización para ${repuesto} (${marca} ${modeloAno}): Original ${precioOriginal} / Homologado ${precioHomologado}. Exento del 19% de IVA. Repuestos nuevos siempre empacados de fábrica. Pago previo exclusivo por QR empresarial Davivienda o llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A. (sin pagos contra entrega). Envío: 1 día hábil a Bogotá y 3 a 4 días hábiles a otras ciudades. ¿Desea confirmar su pedido y enviar soporte de pago?`;
 
     const whatsappUrl = construirEnlaceWhatsApp({
       cliente,
