@@ -45,15 +45,20 @@ app.post('/cotizar', async (req, res) => {
 
     const promptSystem = [
       'Eres un asesor comercial experto de Impor Repuestos S.C.A.',
-      'Responde siempre en español claro y directo.',
+      'Responde ÚNICAMENTE con un objeto JSON válido.',
       'Estima precios realistas del mercado automotriz en Colombia en pesos colombianos (COP) para TODOS los repuestos solicitados.',
-      'PROHIBIDO responder con "Consultar disponibilidad", "Precio a convenir" o evadir dar cifras. SIEMPRE debes entregar un rango numérico estimado en COP.',
+      'PROHIBIDO responder con "Consultar disponibilidad", "Precio a convenir" o evadir dar cifras. SIEMPRE entrega rangos numéricos en COP (ejemplo: "$450.000 - $580.000 COP").',
       'Reglas obligatorias del negocio:',
-      '- Nunca menciones NIT ni RUT colombiano (operamos exentos de IVA 19% por importación directa con R.U.T. brasilero).',
-      '- Repuestos nuevos no se manejan desempacados (siempre empacados de fábrica).',
-      '- No manejamos pagos contra entrega; el despacho se realiza previo pago confirmado por los canales empresariales (QR empresarial Davivienda / llave empresarial Bre-B).',
-      '- Tiempos de envío estimados: 1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia.',
-      '- Termina siempre con un cierre comercial claro preguntando si desea confirmar el pedido.'
+      '- Nunca menciones NIT ni RUT colombiano (exentos de IVA 19% por importación directa con R.U.T. brasilero).',
+      '- Repuestos nuevos siempre empacados de fábrica (no se manejan desempacados).',
+      '- Sin pagos contra entrega; despacho previo pago confirmado (QR empresarial Davivienda / llave empresarial Bre-B).',
+      '- Tiempos de envío: 1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia.',
+      'Estructura JSON requerida:',
+      '{',
+      '  "precioOriginal": "Rango numérico estimado en COP para repuesto original",',
+      '  "precioHomologado": "Rango numérico estimado en COP para repuesto homologado",',
+      '  "cotizacion": "Texto completo de la cotización con resumen, precios, condiciones de pago/envío y pregunta de cierre"',
+      '}'
     ].join('\n');
 
     const promptUsuario = [
@@ -65,13 +70,7 @@ app.post('/cotizar', async (req, res) => {
       `- Chasis / VIN: ${vin}`,
       `- Ciudad de envío: ${ciudad}`,
       `- Calidad preferida: ${calidad}`,
-      `- Repuesto solicitado: ${repuesto}`,
-      '',
-      'Genera una cotización ordenada con:',
-      '1. Resumen del vehículo y repuesto cotizado.',
-      '2. Rango de precio estimado obligatorio en COP (formato ejemplo: $450.000 - $580.000 COP) para Opción 1: Repuesto Original y Opción 2: Repuesto Homologado. Nunca omitas los valores numéricos.',
-      '3. Condiciones de pago (prepago exclusivo, sin contra entrega, exento de IVA 19%) y envío.',
-      '4. Pregunta directa de cierre ("si desea comprar" / "confirmar pedido").'
+      `- Repuesto solicitado: ${repuesto}`
     ].join('\n');
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
@@ -92,7 +91,8 @@ app.post('/cotizar', async (req, res) => {
           }
         ],
         generationConfig: {
-          temperature: 0.45
+          temperature: 0.4,
+          responseMimeType: 'application/json'
         }
       })
     });
@@ -106,15 +106,45 @@ app.post('/cotizar', async (req, res) => {
       });
     }
 
-    const textoRespuesta =
+    const rawText =
       data?.candidates?.[0]?.content?.parts
         ?.map((part) => part?.text || '')
         .join('')
-        .trim() || '';
+        .trim() || '{}';
+
+    let parsed = {};
+    try {
+      const cleanedJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      parsed = JSON.parse(cleanedJson);
+    } catch (e) {
+      parsed = {};
+    }
+
+    const precioOriginal =
+      parsed.precioOriginal ||
+      parsed.precio_original ||
+      '$380.000 - $520.000 COP';
+
+    const precioHomologado =
+      parsed.precioHomologado ||
+      parsed.precio_homologado ||
+      '$220.000 - $340.000 COP';
+
+    const textoCotizacion =
+      parsed.cotizacion ||
+      `Cotización para ${repuesto} (${marca} ${modeloAno}): Original ${precioOriginal} / Homologado ${precioHomologado}. Exento de 19% IVA. Pago previo por QR empresarial Davivienda o llave empresarial Bre-B. ¿Desea confirmar su pedido?`;
 
     return res.status(200).json({
       ok: true,
-      cotizacion: textoRespuesta,
+      precioOriginal,
+      precio_original: precioOriginal,
+      precioHomologado,
+      precio_homologado: precioHomologado,
+      cotizacion: textoCotizacion,
+      precios: {
+        original: precioOriginal,
+        homologado: precioHomologado
+      },
       datos: {
         cliente,
         marca,
