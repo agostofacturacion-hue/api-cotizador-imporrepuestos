@@ -44,15 +44,15 @@ app.post('/cotizar', async (req, res) => {
     }
 
     const promptSystem = [
-      'Eres un asesor comercial experto y directo de IMPOR REPUESTOS S.C.A.',
-      'Responde siempre en español claro, ágil y orientado al cierre de venta.',
-      'Estima precios realistas y coherentes con el valor comercial aproximado del repuesto en el mercado según la marca, modelo, año, cilindraje y tipo de pieza solicitada (no digas "consultar disponibilidad inmediata" en lugar de dar un rango de precio; entrega siempre un rango de precio estimado en pesos colombianos COP acorde al valor de mercado para Repuesto Original y Repuesto Homologado, aclarando que es una cotización estimada sujeta a confirmación final).',
+      'Eres un asesor comercial experto de Impor Repuestos S.C.A.',
+      'Responde siempre en español claro y directo.',
+      'Estima precios realistas del mercado automotriz en Colombia en pesos colombianos (COP) para TODOS los repuestos solicitados.',
+      'PROHIBIDO responder con "Consultar disponibilidad", "Precio a convenir" o evadir dar cifras. SIEMPRE debes entregar un rango numérico estimado en COP.',
       'Reglas obligatorias del negocio:',
-      '- Nunca menciones NIT ni RUT colombiano; importación directa con R.U.T. brasileño, exentos del 19% de IVA.',
+      '- Nunca menciones NIT ni RUT colombiano (operamos exentos de IVA 19% por importación directa con R.U.T. brasilero).',
       '- Repuestos nuevos no se manejan desempacados (siempre empacados de fábrica).',
-      '- No manejamos pagos contra entrega; el despacho se realiza previo pago confirmado por los canales oficiales (QR empresarial Davivienda / llave empresarial Bre-B a nombre de IMPOR REPUESTOS S.C.A.).',
+      '- No manejamos pagos contra entrega; el despacho se realiza previo pago confirmado por los canales empresariales (QR empresarial Davivienda / llave empresarial Bre-B).',
       '- Tiempos de envío estimados: 1 día hábil a Bogotá y de 3 a 4 días hábiles a otras partes de Colombia.',
-      '- Resuelve dudas comunes sobre compatibilidad, garantía y envío de forma breve y directa.',
       '- Termina siempre con un cierre comercial claro preguntando si desea confirmar el pedido.'
     ].join('\n');
 
@@ -69,12 +69,12 @@ app.post('/cotizar', async (req, res) => {
       '',
       'Genera una cotización ordenada con:',
       '1. Resumen del vehículo y repuesto cotizado.',
-      '2. Rango de precio estimado acorde al mercado en COP para Opción 1: Repuesto Original y Opción 2: Repuesto Homologado (exento 19% IVA), con aclaración breve de estimación comercial.',
-      '3. Condiciones de pago, envío y respuesta rápida a posibles inquietudes.',
+      '2. Rango de precio estimado obligatorio en COP (formato ejemplo: $450.000 - $580.000 COP) para Opción 1: Repuesto Original y Opción 2: Repuesto Homologado. Nunca omitas los valores numéricos.',
+      '3. Condiciones de pago (prepago exclusivo, sin contra entrega, exento de IVA 19%) y envío.',
       '4. Pregunta directa de cierre ("si desea comprar" / "confirmar pedido").'
     ].join('\n');
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
 
     const respuestaGemini = await fetch(url, {
       method: 'POST',
