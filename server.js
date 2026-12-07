@@ -74,7 +74,7 @@ app.post('/cotizar', async (req, res) => {
       '4. Pregunta directa de cierre ("si desea comprar" / confirmar pedido).'
     ].join('\n');
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
 
     const respuestaGemini = await fetch(url, {
       method: 'POST',
